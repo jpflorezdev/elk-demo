@@ -1,0 +1,67 @@
+# Dependencies
+node_modules/
+
+# Environment and secrets
+.env
+.env.local
+.env.*.local
+
+# Logs and runtime
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Node apps (node-app, producer)
+node-app/logs/
+producer/logs/
+
+# Elasticsearch (data when run locally or via volume)
+elasticsearch-data/
+data/
+
+# Logstash
+logstash/data/
+logstash/dead_letter_queue/
+*.lock
+
+# Kibana
+kibana-data/
+
+# Test and coverage
+coverage/
+.nyc_output/
+*.lcov
+
+# Build and cache
+dist/
+build/
+.npm
+.cache
+*.tsbuildinfo
+
+# TLS and certificates
+*.key
+*.cert
+*.pem
+*.csr
+*.srl
+
+# Node process and diagnostics
+*.pid
+*.seed
+report.[0-9]*.[0-9]*.[0-9]*.[0-9]*.json
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# IDE and editor
+.cursor/
+.idea/
+.vscode/
+
+# Optional caches
+.eslintcache
+.node_repl_history
