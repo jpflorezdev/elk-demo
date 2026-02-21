@@ -1,230 +1,207 @@
-# ELK Stack - Logging Infrastructure
+# ELK Stack - Centralized Logging for Node.js
 
-This directory contains a complete ELK (Elasticsearch, Logstash, Kibana) stack setup for centralized logging in a distributed Node.js application. The setup includes a consumer service that sends logs to Logstash via UDP, and a producer service that provides API endpoints.
-
-## Description
-
-This project demonstrates how to implement centralized logging using the ELK stack:
-- **Elasticsearch**: Stores and indexes log data
-- **Logstash**: Collects, processes, and forwards logs from Node.js applications
-- **Kibana**: Provides visualization and analysis of log data
-- **Consumer**: Fastify-based API service that logs requests and errors
-- **Producer**: Fastify-based API service that provides recipe data
-
-The consumer service sends structured JSON logs to Logstash via UDP, which then processes and stores them in Elasticsearch. You can visualize and query these logs using Kibana.
-
-## Requirements
-
-- **Node.js**: Version 22.x (required; see `engines` in `package.json`). If you use [nvm](https://github.com/nvm-sh/nvm), run `nvm use 22` before installing or running anything.
-- **Docker**: Docker and Docker Compose installed and running
-- **npm**: For installing Node.js dependencies
+A complete ELK (Elasticsearch, Logstash, Kibana) stack for centralized logging in a distributed Node.js microservices setup. A **consumer** service sends structured JSON logs to Logstash via UDP, while a **producer** service provides a recipe API that the consumer calls.
 
 ## Architecture
 
 ```
-┌─────────────┐
-│  Consumer   │───UDP (7777)───┐
-│  (Port 3000)│                 │
-└─────────────┘                 │
-                                ▼
-┌─────────────┐         ┌──────────────┐         ┌──────────────┐
-│  Producer   │         │   Logstash   │────────▶│ Elasticsearch│
-│  (Port 4000)│         │  (Port 7777) │         │  (Port 9200) │
-└─────────────┘         └──────────────┘         └──────────────┘
-                                                         │
-                                                         ▼
-                                                  ┌──────────────┐
-                                                  │    Kibana    │
-                                                  │  (Port 5601) │
-                                                  └──────────────┘
+┌─────────────┐  HTTP GET /recipes/42  ┌─────────────┐
+│  Consumer   │───────────────────────▶│  Producer   │
+│  (Port 3000)│                        │  (Port 4000)│
+└──────┬──────┘                        └─────────────┘
+       │
+       │ UDP :7777  (structured JSON)
+       ▼
+┌──────────────┐         ┌──────────────┐         ┌──────────────┐
+│   Logstash   │────────▶│Elasticsearch │◀────────│    Kibana    │
+│ (UDP  :7777) │  HTTP   │  (Port 9200) │  HTTP   │  (Port 5601) │
+│ (TCP  :5044) │         │  single-node │         │              │
+└──────────────┘         └──────────────┘         └──────────────┘
 ```
 
-## Setup Instructions
+**Data flow**: Consumer receives HTTP requests → logs each request via UDP to Logstash (`node-app/logstash.js`) → Logstash parses the JSON and writes to Elasticsearch under the `nodejs-YYYY.MM.dd` index (`logstash/udp.conf`) → Kibana queries Elasticsearch to visualize logs (see [`docs/kibana.md`](docs/kibana.md)).
 
-### 1. Start Docker Services
+## Requirements
 
-First, start the ELK stack services (Elasticsearch, Logstash, and Kibana):
-
-```bash
-cd elk
-docker-compose up -d
-```
-
-This will start:
-- **Elasticsearch** on port `9200`
-- **Kibana** on port `5601`
-- **Logstash** on ports `5044` (TCP) and `7777` (UDP)
-
-Wait a few moments for all services to be ready. You can check the status with:
-
-```bash
-docker-compose ps
-```
-
-### 2. Install Dependencies
-
-Use Node.js 22 (e.g. `nvm use 22`), then install dependencies once at the project root (shared by consumer and producer):
-
-```bash
-cd elk
-nvm use 22
-npm install
-```
-
-### 3. Start the Producer Service
-
-The producer service must be running before starting the consumer, as the consumer makes requests to it.
-
-```bash
-cd elk
-npm run start:producer
-```
-
-The producer will start on `http://127.0.0.1:4000` by default.
-
-### 4. Start the Consumer Service
-
-In a separate terminal, start the consumer service with the required environment variables:
-
-```bash
-cd elk
-NODE_ENV=development LOGSTASH=localhost:7777 npm run start:consumer
-```
-
-The consumer will start on `http://127.0.0.1:3000` and will send logs to Logstash at `localhost:7777`.
-
-## Running the Complete Stack
-
-To make everything work, you need to run the following components simultaneously. Use Node.js 22 in any terminal where you run the Node services (e.g. `nvm use 22`).
-
-1. **Docker services** (Elasticsearch, Logstash, Kibana):
-   ```bash
-   docker-compose up -d
-   ```
-
-2. **Producer service**:
-   ```bash
-   cd elk
-   npm run start:producer
-   ```
-
-3. **Consumer service**:
-   ```bash
-   cd elk
-   NODE_ENV=development LOGSTASH=localhost:7777 npm run start:consumer
-   ```
-
-## Generating Logs
-
-To generate logs automatically, you can use the `watch` command to make periodic requests:
-
-### Generate regular requests (every 5 seconds):
-```bash
-watch -n5 curl http://localhost:3000
-```
-
-### Generate error logs (every 13 seconds):
-```bash
-watch -n13 curl http://localhost:3000/error
-```
-
-These commands will create a steady stream of logs that will be sent to Logstash and indexed in Elasticsearch.
-
-## Accessing Kibana
-
-1. Open your browser and navigate to: `http://localhost:5601`
-
-2. Configure the index pattern:
-   - Go to **Management** → **Stack Management** → **Index Patterns**
-   - Create an index pattern: `nodejs-*`
-   - Select `@timestamp` as the time field
-   - Click **Create index pattern**
-
-3. View logs:
-   - Go to **Analytics** → **Discover**
-   - Select the `nodejs-*` index pattern
-   - You should see logs from your consumer service
+- **Node.js** v22.x (see `producer/package.json` `engines` field)
+- **Docker** with the `docker compose` plugin (v2)
+- **npm** for installing dependencies
 
 ## Project Structure
 
 ```
-elk/
-├── docker-compose.yml          # Docker Compose configuration for ELK stack
-├── package.json                # Shared dependencies and Node 22 engine
+.
+├── docker-compose.yml        # ELK stack containers (ES, Logstash, Kibana)
 ├── logstash/
-│   └── udp.conf                # Logstash pipeline configuration
+│   └── udp.conf              # Logstash pipeline: UDP input → JSON filter → ES output
 ├── node-app/
-│   ├── consumer.js             # Consumer service (Fastify API)
-│   └── logstash.js             # Logstash UDP client module
-└── producer/
-    └── producer.js             # Producer service (Fastify API)
+│   ├── consumer.js           # Consumer API (Fastify, port 3000)
+│   ├── logstash.js           # UDP log client — builds and sends JSON payloads
+│   └── package.json          # Consumer dependencies (fastify, node-fetch)
+├── producer/
+│   ├── producer.js           # Producer API (Fastify, port 4000)
+│   └── package.json          # Producer dependencies (fastify, node-fetch)
+└── docs/
+    └── kibana.md             # Kibana setup: data views, visualizations, dashboard
 ```
+
+## Quick Start
+
+### 1. Start the ELK stack
+
+```bash
+docker compose up -d
+```
+
+This starts three containers defined in `docker-compose.yml`:
+
+| Container       | Image                          | Exposed Port(s)        |
+|-----------------|--------------------------------|------------------------|
+| `elasticsearch` | `elasticsearch:8.12.0`         | `9200`                 |
+| `logstash`      | `logstash:8.12.0`              | `5044` (TCP), `7777` (UDP) |
+| `kibana`        | `kibana:8.12.0`                | `5601`                 |
+
+Wait until all services are healthy:
+
+```bash
+docker compose ps
+```
+
+### 2. Install dependencies
+
+```bash
+# Consumer
+cd node-app && npm install && cd ..
+
+# Producer
+cd producer && npm install && cd ..
+```
+
+### 3. Start the Producer
+
+The producer must be running before the consumer, since the consumer calls `http://localhost:4000/recipes/42` on every `GET /` request.
+
+```bash
+cd producer
+node producer.js
+```
+
+Output: `Producer running at http://127.0.0.1:4000`
+
+### 4. Start the Consumer
+
+In a separate terminal, start the consumer with the required environment variables:
+
+```bash
+cd node-app
+NODE_ENV=development LOGSTASH=localhost:7777 node consumer.js
+```
+
+- `NODE_ENV` — sets the `environment` field in every log entry (used in `logstash.js`)
+- `LOGSTASH` — Logstash UDP endpoint in `host:port` format (must match the UDP port in `docker-compose.yml`)
+
+The consumer starts on `http://127.0.0.1:3000`.
+
+## Generating Logs
+
+Send requests to the consumer to produce log entries:
+
+```bash
+# Successful request every 5 seconds — logs request-incoming + request-outgoing
+watch -n5 curl http://localhost:3000
+
+# Error request every 13 seconds — logs request-incoming + request-failure
+watch -n13 curl http://localhost:3000/error
+```
+
+Logs flow: `consumer.js` hooks → `logstash.js` (UDP) → `logstash/udp.conf` (pipeline) → Elasticsearch index `nodejs-YYYY.MM.dd`.
 
 ## API Endpoints
 
-### Consumer Service (Port 3000)
+### Consumer — port 3000 (`node-app/consumer.js`)
 
-- `GET /` - Makes a request to the producer and returns combined data
-- `GET /error` - Generates an error for testing error logging
+| Method | Path     | Description                                      | Log types generated                    |
+|--------|----------|--------------------------------------------------|----------------------------------------|
+| GET    | `/`      | Fetches recipe 42 from the producer, returns combined data | `request-incoming`, `request-outgoing` |
+| GET    | `/error` | Throws an error to test error logging             | `request-incoming`, `request-failure`  |
 
-### Producer Service (Port 4000)
+### Producer — port 4000 (`producer/producer.js`)
 
-- `GET /recipes/:id` - Returns recipe data (only ID 42 is valid)
+| Method | Path           | Description                                   |
+|--------|----------------|-----------------------------------------------|
+| GET    | `/recipes/:id` | Returns recipe data (only `id=42` returns 200) |
 
-## Log Fields
+## Log Structure
 
-The logs sent to Logstash include the following fields:
+Every log entry is built in `node-app/logstash.js` and sent as a JSON payload over UDP to Logstash. The fields below are parsed by the `json` filter in `logstash/udp.conf` and indexed into Elasticsearch:
 
-- `@timestamp`: ISO timestamp
-- `@version`: Log version (1)
-- `app`: Application name ("web-api")
-- `environment`: Node environment (from NODE_ENV)
-- `severity`: Log level (info, error, verbose)
-- `type`: Log type (request-incoming, request-outgoing, request-failure, listen)
-- `fields`: Additional context-specific fields
-- `host`: Hostname
+| Field         | Source                | Example                          |
+|---------------|-----------------------|----------------------------------|
+| `@timestamp`  | `new Date().toISOString()` in `logstash.js` | `2026-02-21T15:30:00.000Z`       |
+| `@version`    | Hardcoded `1` in `logstash.js`              | `1`                              |
+| `app`         | Hardcoded `"web-api"` in `logstash.js`      | `"web-api"`                      |
+| `environment` | `NODE_ENV` env var (default `"development"`) | `"development"`                  |
+| `severity`    | First argument to `log()` in `consumer.js`  | `"info"`, `"error"`, `"verbose"` |
+| `type`        | Second argument to `log()` in `consumer.js` | `"request-incoming"`, `"request-outgoing"`, `"request-failure"`, `"listen"` |
+| `fields`      | Third argument to `log()` — context data    | `{ path: "/", method: "GET" }`   |
+| `host`        | `os.hostname()` in `logstash.js`            | Machine hostname                 |
+
+## Viewing Logs in Kibana
+
+Open **http://localhost:5601** and create a data view for the `nodejs-*` index pattern. For detailed instructions including visualizations and dashboard setup, see [`docs/kibana.md`](docs/kibana.md).
+
+## Environment Variables
+
+### Consumer (`node-app/consumer.js` + `node-app/logstash.js`)
+
+| Variable   | Required | Default         | Description                            |
+|------------|----------|-----------------|----------------------------------------|
+| `NODE_ENV` | No       | `"development"` | Sets the `environment` log field       |
+| `LOGSTASH` | **Yes**  | —               | Logstash UDP endpoint (`host:port`)    |
+
+### Producer (`producer/producer.js`)
+
+| Variable | Required | Default       | Description              |
+|----------|----------|---------------|--------------------------|
+| `HOST`   | No       | `"127.0.0.1"` | Address to bind to       |
+| `PORT`   | No       | `4000`        | Port to listen on        |
 
 ## Troubleshooting
 
 ### Docker services not starting
-- Ensure Docker has enough memory allocated (at least 2GB for Elasticsearch)
-- Check logs: `docker-compose logs`
 
-### Consumer can't connect to Logstash
-- Verify Logstash is running: `docker-compose ps`
-- Check Logstash logs: `docker-compose logs logstash`
-- Ensure UDP port 7777 is not blocked by firewall
+- Elasticsearch needs at least **2 GB** of memory (configured via `ES_JAVA_OPTS=-Xms1g -Xmx1g` and `mem_limit: 2g` in `docker-compose.yml`).
+- Check container logs: `docker compose logs -f`
+
+### Consumer can't send logs to Logstash
+
+- Verify Logstash is running: `docker compose ps`
+- Check Logstash logs: `docker compose logs logstash`
+- Confirm `LOGSTASH` env var matches the UDP port (`7777`) exposed in `docker-compose.yml`
+- Ensure UDP port 7777 is not blocked by a firewall
 
 ### No logs appearing in Kibana
-- Wait a few minutes for Elasticsearch to index the logs
-- Verify the index pattern is correctly configured (`nodejs-*`)
-- Check Elasticsearch indices: `curl http://localhost:9200/_cat/indices?v`
+
+- Wait a few minutes for Elasticsearch to index the data.
+- Verify the data view uses `nodejs-*` (must match the index in `logstash/udp.conf`: `nodejs-%{+YYYY.MM.dd}`).
+- Check existing indices: `curl http://localhost:9200/_cat/indices?v`
+- Verify Logstash stdout output: `docker compose logs logstash` (the `stdout { codec => rubydebug }` output in `udp.conf` prints every event).
 
 ### Producer not responding
-- Ensure the producer is running on port 4000
-- Check producer logs for errors
-- Verify no other service is using port 4000
 
-## Stopping Services
+- Confirm the producer is running on port `4000` (default in `producer.js`).
+- Check that no other process is using port 4000.
+- The consumer hardcodes `localhost:4000` as `TARGET` in `consumer.js`.
 
-To stop all services:
+## Stopping Everything
 
 ```bash
-# Stop Docker services
-docker-compose down
+# Stop ELK containers
+docker compose down
 
-# Stop Node.js services
-# Press Ctrl+C in the terminals running the consumer and producer
+# Stop Node.js services — press Ctrl+C in each terminal
 ```
 
-## Environment Variables
+## License
 
-### Consumer Service
-
-- `NODE_ENV`: Node environment (default: "development")
-- `LOGSTASH`: Logstash host and port (required, format: "host:port")
-
-### Producer Service
-
-- `HOST`: Host to bind to (default: "127.0.0.1")
-- `PORT`: Port to listen on (default: 4000)
+MIT — see [LICENSE](LICENSE).

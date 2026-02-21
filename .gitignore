@@ -17,7 +17,8 @@ yarn-error.log*
 node-app/logs/
 producer/logs/
 
-# Elasticsearch (data when run locally or via volume)
+# Docker volume data (elasticsearch, kibana, logstash)
+docker-data/
 elasticsearch-data/
 data/
 
