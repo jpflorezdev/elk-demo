@@ -11,6 +11,8 @@ services:
     ports:
       - "9200:9200"
     mem_limit: 2g
+    volumes:
+      - ./docker-data/elasticsearch:/usr/share/elasticsearch/data
 
   kibana:
     image: docker.elastic.co/kibana/kibana:8.12.0
@@ -21,6 +23,8 @@ services:
       - ELASTICSEARCH_HOSTS=http://elasticsearch:9200
     ports:
       - "5601:5601"
+    volumes:
+      - ./docker-data/kibana:/usr/share/kibana/data
 
   logstash:
     image: docker.elastic.co/logstash/logstash:8.12.0
@@ -29,6 +33,7 @@ services:
       - elasticsearch
     volumes:
       - ./logstash/udp.conf:/usr/share/logstash/pipeline/udp.conf
+      - ./docker-data/logstash:/usr/share/logstash/data
     ports:
       - "5044:5044"
       - "7777:7777/udp"
