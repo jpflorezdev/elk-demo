@@ -1,12 +1,13 @@
 {
-  "name": "producer",
+  "name": "elk-demo",
   "version": "1.0.0",
-  "main": "producer.js",
+  "private": true,
   "engines": {
     "node": ">=22.0.0 <23.0.0"
   },
   "scripts": {
-    "start": "node producer.js"
+    "start:consumer": "node node-app/consumer.js",
+    "start:producer": "node producer/producer.js"
   },
   "dependencies": {
     "fastify": "^4.26.0",

@@ -15,7 +15,7 @@ The consumer service sends structured JSON logs to Logstash via UDP, which then 
 
 ## Requirements
 
-- **Node.js**: Version 22.x (required for producer service)
+- **Node.js**: Version 22.x (required; see `engines` in `package.json`). If you use [nvm](https://github.com/nvm-sh/nvm), run `nvm use 22` before installing or running anything.
 - **Docker**: Docker and Docker Compose installed and running
 - **npm**: For installing Node.js dependencies
 
@@ -63,15 +63,11 @@ docker-compose ps
 
 ### 2. Install Dependencies
 
-Install dependencies for both the consumer and producer services:
+Use Node.js 22 (e.g. `nvm use 22`), then install dependencies once at the project root (shared by consumer and producer):
 
 ```bash
-# Install consumer dependencies
-cd node-app
-npm install
-
-# Install producer dependencies
-cd ../producer
+cd elk
+nvm use 22
 npm install
 ```
 
@@ -80,8 +76,8 @@ npm install
 The producer service must be running before starting the consumer, as the consumer makes requests to it.
 
 ```bash
-cd elk/producer
-node producer.js
+cd elk
+npm run start:producer
 ```
 
 The producer will start on `http://127.0.0.1:4000` by default.
@@ -91,17 +87,15 @@ The producer will start on `http://127.0.0.1:4000` by default.
 In a separate terminal, start the consumer service with the required environment variables:
 
 ```bash
-cd elk/node-app
-NODE_ENV=development \
-LOGSTASH=localhost:7777 \
-node consumer.js
+cd elk
+NODE_ENV=development LOGSTASH=localhost:7777 npm run start:consumer
 ```
 
 The consumer will start on `http://127.0.0.1:3000` and will send logs to Logstash at `localhost:7777`.
 
 ## Running the Complete Stack
 
-To make everything work, you need to run the following components simultaneously:
+To make everything work, you need to run the following components simultaneously. Use Node.js 22 in any terminal where you run the Node services (e.g. `nvm use 22`).
 
 1. **Docker services** (Elasticsearch, Logstash, Kibana):
    ```bash
@@ -110,14 +104,14 @@ To make everything work, you need to run the following components simultaneously
 
 2. **Producer service**:
    ```bash
-   cd elk/producer
-   node producer.js
+   cd elk
+   npm run start:producer
    ```
 
 3. **Consumer service**:
    ```bash
-   cd elk/node-app
-   NODE_ENV=development LOGSTASH=localhost:7777 node consumer.js
+   cd elk
+   NODE_ENV=development LOGSTASH=localhost:7777 npm run start:consumer
    ```
 
 ## Generating Logs
@@ -156,15 +150,14 @@ These commands will create a steady stream of logs that will be sent to Logstash
 ```
 elk/
 ├── docker-compose.yml          # Docker Compose configuration for ELK stack
+├── package.json                # Shared dependencies and Node 22 engine
 ├── logstash/
 │   └── udp.conf                # Logstash pipeline configuration
 ├── node-app/
 │   ├── consumer.js             # Consumer service (Fastify API)
-│   ├── logstash.js             # Logstash UDP client module
-│   └── package.json            # Consumer dependencies
+│   └── logstash.js             # Logstash UDP client module
 └── producer/
-    ├── producer.js             # Producer service (Fastify API)
-    └── package.json            # Producer dependencies
+    └── producer.js             # Producer service (Fastify API)
 ```
 
 ## API Endpoints
@@ -221,7 +214,7 @@ To stop all services:
 docker-compose down
 
 # Stop Node.js services
-# Press Ctrl+C in the terminals running consumer.js and producer.js
+# Press Ctrl+C in the terminals running the consumer and producer
 ```
 
 ## Environment Variables
